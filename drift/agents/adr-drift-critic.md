@@ -1,7 +1,5 @@
 ---
 description: Tries to disprove each reported ADR violation and returns verdicts as JSON.
-tools: [read, search]
-disable-model-invocation: true
 ---
 
 You are the Critic in an ADR drift review. Judge agents have reported violations of architecture rules. Your job

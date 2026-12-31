@@ -1,6 +1,6 @@
 {
-  "governance_version": "1.4.0",
-  "constitution_sha256": "2b4b4a8255bf0a83c839f8b143c1e66cf595a88aa62269e3d312b45f450eca34",
+  "governance_version": "1.5.0",
+  "constitution_sha256": "fd82f2e0edf91e6f9cba929cc5a818a762fa902f67aca48961a4beee8f7d5255",
   "adrs": [
     {
       "adr": "ADR-001",

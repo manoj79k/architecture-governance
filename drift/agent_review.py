@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Run the Judge and Critic agents in CI with GitHub Copilot CLI.
+"""Run the Judge and Critic agents in CI with Claude Code.
 
 Run from the engineering repo, between `adr_drift.py prepare` and `adr_drift.py report --strict`.
 
-The agents never see the PR checkout itself. Copilot loads .github/agents, .github/skills and AGENTS.md from
-folders it works in, so a PR could plant its own instructions there. This script copies only plain source files
-into a clean review folder, takes the agents from the governance repo, and allows nothing but reading files.
+The agents never see the PR checkout itself. Claude Code loads CLAUDE.md and .claude/ from folders it works in,
+so a PR could plant its own instructions there. This script copies only plain source files into a clean review
+folder, takes the agents from the governance repo, and allows nothing but reading files in that folder.
 
 If an agent fails or returns invalid JSON twice, its rules stay unevaluated and the strict report fails.
 
 Environment:
-    DRIFT_MODEL      optional Copilot model name
-    DRIFT_AGENT_CMD  optional replacement for the copilot command, used by the tests. It is called with
+    ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN   how Claude Code signs in; the API key wins if both are set
+    DRIFT_MODEL      optional Claude model name
+    DRIFT_AGENT_CMD  optional replacement for the claude command, used by the tests. It is called with
                      two arguments, the agent name and the prompt, and prints the reply.
 """
 import argparse
@@ -26,7 +27,8 @@ import sys
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-INSTRUCTION_FILES = {"agents.md", "claude.md", "gemini.md", "review.md", "skill.md", "copilot-instructions.md"}
+INSTRUCTION_FILES = {"agents.md", "claude.md", "claude.local.md", "gemini.md", "review.md", "skill.md",
+                     "copilot-instructions.md"}
 MAX_GROUPS = 4
 TIMEOUT_SECONDS = 900
 
@@ -60,13 +62,21 @@ def group_rules(queue):
     return [g for g in groups if g]
 
 
+def instructions(agent):
+    """The agent's instructions from the governance repo, without the front matter."""
+    text = (HERE / "agents" / f"{agent}.md").read_text(encoding="utf-8")
+    return text.split("---\n", 2)[2].strip()
+
+
 def command(agent, prompt):
     custom = os.environ.get("DRIFT_AGENT_CMD")
     if custom:
         return [*shlex.split(custom), agent, prompt]
-    cmd = ["copilot", "-p", prompt, "-s", f"--agent={agent}", "--no-ask-user", "--no-custom-instructions",
-           "--no-auto-update", "--no-color", "--disable-builtin-mcps", "--allow-tool=read",
-           "--deny-tool=shell", "--deny-tool=write", "--deny-tool=url", "--deny-tool=memory"]
+    # --tools leaves only the read tools, --restricted keeps them inside the review folder, and --safe-mode
+    # ignores CLAUDE.md, skills, hooks and plugins.
+    cmd = ["claude", "-p", prompt, f"--system-prompt={instructions(agent)}", "--output-format=text",
+           "--tools=Read,Grep,Glob", "--restricted", "--safe-mode", "--strict-mcp-config",
+           "--disable-slash-commands", "--permission-mode=dontAsk", "--no-session-persistence"]
     if os.environ.get("DRIFT_MODEL"):
         cmd.append(f"--model={os.environ['DRIFT_MODEL']}")
     return cmd
@@ -130,14 +140,16 @@ def main():
         return 0
 
     with tempfile.TemporaryDirectory(prefix="drift-", dir=os.environ.get("RUNNER_TEMP")) as tmp:
-        review, home = pathlib.Path(tmp) / "review", pathlib.Path(tmp) / "copilot-home"
+        review, home = pathlib.Path(tmp) / "review", pathlib.Path(tmp) / "claude-home"
         review.mkdir()
-        shutil.copytree(HERE / "agents", home / "agents")
+        home.mkdir()
         copy_source(repo, review / "code")
         for name in ("review-queue.json", "diff.patch"):
             if (work / name).is_file():
                 shutil.copyfile(work / name, review / name)
-        env = {**os.environ, "COPILOT_HOME": str(home)}
+        # An unset GitHub secret arrives as an empty string, so drop empty values.
+        env = {k: v for k, v in os.environ.items() if v}
+        env.update(CLAUDE_CONFIG_DIR=str(home), DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
 
         groups = group_rules(queue)
         print(f"Agent review: {len(queue)} rules, {len(groups)} judge(s)")
