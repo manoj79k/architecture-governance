@@ -1,0 +1,25 @@
+schema_version: "1.0"
+
+preset:
+  id: "acme-constitution"
+  name: "Acme Engineering Constitution"
+  version: "1.4.0"
+  description: "Supplies the enterprise constitution generated from the accepted ADRs"
+  author: "Enterprise Architecture"
+  repository: "https://github.com/YOUR-ORG/architecture-governance"
+  license: "Proprietary"
+
+requires:
+  speckit_version: ">=1.5.0"
+
+provides:
+  templates:
+    - type: "template"
+      name: "constitution-template"
+      file: "templates/constitution-template.md"
+      description: "Enterprise constitution, generated from ADRs. Do not edit."
+      strategy: "replace"
+
+tags:
+  - "constitution"
+  - "governance"

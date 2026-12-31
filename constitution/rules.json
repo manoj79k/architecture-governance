@@ -1,0 +1,430 @@
+{
+  "governance_version": "1.4.0",
+  "constitution_sha256": "2b4b4a8255bf0a83c839f8b143c1e66cf595a88aa62269e3d312b45f450eca34",
+  "adrs": [
+    {
+      "adr": "ADR-001",
+      "title": "Version APIs with the Accept header",
+      "status": "superseded",
+      "file": "adrs/ADR-001-header-based-versioning.md",
+      "rules": [
+        {
+          "id": "ADR-001-R1",
+          "statement": "API versions are selected with a vendor media type in the Accept header.",
+          "severity": "warn",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "pattern",
+          "require": "produces\\s*=\\s*\"application/vnd\\.",
+          "message": "Controller does not declare a versioned vendor media type."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-002",
+      "title": "Public REST APIs are versioned in the URL path",
+      "status": "accepted",
+      "file": "adrs/ADR-002-url-path-versioning.md",
+      "rules": [
+        {
+          "id": "ADR-002-R1",
+          "statement": "Every REST controller declares a class-level base path that starts with /api/v{n}/.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "pattern",
+          "require": "@RequestMapping\\(\\s*(value\\s*=\\s*|path\\s*=\\s*)?\"/api/v\\d+/",
+          "message": "Controller has no versioned /api/v{n}/ base path.",
+          "fix": "Add @RequestMapping(\"/api/v1/<resource>\") at class level."
+        },
+        {
+          "id": "ADR-002-R2",
+          "statement": "Breaking changes ship under a new major version path; existing versions keep their request and response contracts.",
+          "severity": "warn",
+          "scope": [
+            "src/main/java/**/*Controller.java",
+            "src/main/java/**/dto/**/*.java"
+          ],
+          "check": "llm",
+          "guidance": "Look for removed or renamed fields in request/response DTOs, changed HTTP methods, or changed paths under an existing /api/v{n}/ prefix. Compliant if breaking changes are introduced under a new version (for example /api/v2/) and v1 is left intact. If you cannot see the previous version of the contract (git diff), mark it unsure."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-003",
+      "title": "APIs are contract-first with OpenAPI 3",
+      "status": "accepted",
+      "file": "adrs/ADR-003-openapi-contract-first.md",
+      "rules": [
+        {
+          "id": "ADR-003-R1",
+          "statement": "Every service that exposes REST endpoints has an OpenAPI 3 specification in the repo.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "exists",
+          "paths": [
+            "src/main/resources/openapi/*.yaml",
+            "src/main/resources/openapi/*.yml",
+            "api/openapi.yaml",
+            "openapi.yaml"
+          ],
+          "contains": "(?m)^openapi:\\s*[\"']?3\\.",
+          "message": "No OpenAPI 3 specification found for this service.",
+          "fix": "Add src/main/resources/openapi/<service>.yaml and generate or validate controllers from it."
+        },
+        {
+          "id": "ADR-003-R2",
+          "statement": "Implemented endpoints match the OpenAPI contract (paths, methods, path parameters, documented response codes).",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*Controller.java",
+            "src/main/resources/openapi/*.y*ml"
+          ],
+          "check": "llm",
+          "guidance": "Build two lists: (1) every endpoint in the controllers (HTTP method + full path, including the class-level base path), and (2) every operation in the OpenAPI file. Violation for an endpoint that is not in the spec, a spec operation with a different method or path parameter names, or a status code the controller returns that the spec does not document. Report each mismatch as its own finding."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-004",
+      "title": "Resource-oriented URLs with plural, kebab-case nouns",
+      "status": "accepted",
+      "file": "adrs/ADR-004-resource-naming.md",
+      "rules": [
+        {
+          "id": "ADR-004-R1",
+          "statement": "URL paths name resources, not actions; no verbs such as get, create, update or delete in paths.",
+          "severity": "warn",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "pattern",
+          "forbid": "(?i)@(Get|Post|Put|Patch|Delete|Request)Mapping\\([^)]*\"[^\"]*/(get|create|update|delete|fetch|add|remove|save)[a-z]*",
+          "message": "Verb in URL path; the HTTP method should carry the action.",
+          "fix": "Use the resource noun and the HTTP method, for example POST /api/v1/orders instead of /api/v1/createOrder."
+        },
+        {
+          "id": "ADR-004-R2",
+          "statement": "Collection resources use plural nouns in kebab-case (for example /fund-orders, not /fundOrder or /fund_orders).",
+          "severity": "warn",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "llm",
+          "guidance": "Check each literal path segment (ignore {pathVariables}). Violation for singular collection names, camelCase or snake_case segments. Report one finding per offending mapping."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-005",
+      "title": "Errors are returned as RFC 9457 Problem Details",
+      "status": "accepted",
+      "file": "adrs/ADR-005-problem-details-errors.md",
+      "rules": [
+        {
+          "id": "ADR-005-R1",
+          "statement": "Stack traces are never printed or returned to clients.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*.java"
+          ],
+          "check": "pattern",
+          "forbid": "printStackTrace\\(|getStackTrace\\(",
+          "message": "Stack trace printed or exposed.",
+          "fix": "Log through the logger with a correlation ID and return a Problem Details response."
+        },
+        {
+          "id": "ADR-005-R2",
+          "statement": "Error responses use application/problem+json (Spring ProblemDetail) from a central @RestControllerAdvice; raw exception messages are not returned to clients.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*.java"
+          ],
+          "check": "llm",
+          "guidance": "Look at exception handling in controllers and advice classes. Compliant if errors are mapped in a @RestControllerAdvice that returns ProblemDetail (or ErrorResponse) with type, title, status and detail. Violation if a controller catches exceptions and returns e.getMessage(), a custom ad-hoc error map, or a 500 with internal details. Missing advice class for a service with controllers is a violation."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-006",
+      "title": "Request bodies are validated with Bean Validation",
+      "status": "accepted",
+      "file": "adrs/ADR-006-request-validation.md",
+      "rules": [
+        {
+          "id": "ADR-006-R1",
+          "statement": "Every @RequestBody parameter is annotated with @Valid or @Validated.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "pattern",
+          "forbid": "^(?!.*@Valid).*@RequestBody",
+          "message": "@RequestBody without @Valid: the request is not validated.",
+          "fix": "Add @Valid before @RequestBody and constraint annotations (@NotNull, @Size, ...) on the DTO."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-007",
+      "title": "Collection endpoints are paginated",
+      "status": "accepted",
+      "file": "adrs/ADR-007-pagination.md",
+      "rules": [
+        {
+          "id": "ADR-007-R1",
+          "statement": "Collection endpoints do not return unbounded lists.",
+          "severity": "warn",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "pattern",
+          "forbid": "ResponseEntity<\\s*List<|public\\s+List<",
+          "message": "Controller returns an unbounded List.",
+          "fix": "Return a page (Page<T> or a page DTO with items, page, size, total) and accept page and size parameters."
+        },
+        {
+          "id": "ADR-007-R2",
+          "statement": "Page size has a default and a maximum of 100.",
+          "severity": "warn",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "llm",
+          "guidance": "For each paginated endpoint, check that size (or limit) has a default and is capped at 100, for example @Max(100) or an explicit Math.min. Violation if a client can request any size."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-008",
+      "title": "Create operations accept an Idempotency-Key header",
+      "status": "accepted",
+      "file": "adrs/ADR-008-idempotency-keys.md",
+      "rules": [
+        {
+          "id": "ADR-008-R1",
+          "statement": "Controllers with POST endpoints accept an Idempotency-Key request header.",
+          "severity": "warn",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "pattern",
+          "when": "@PostMapping",
+          "require": "Idempotency-Key",
+          "message": "POST endpoint without an Idempotency-Key header.",
+          "fix": "Add @RequestHeader(\"Idempotency-Key\") String idempotencyKey to create operations."
+        },
+        {
+          "id": "ADR-008-R2",
+          "statement": "For orders, payments and transactions, the Idempotency-Key is required and honored; a retry with the same key returns the original result without creating a duplicate.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*Controller.java",
+            "src/main/java/**/service/**/*.java"
+          ],
+          "check": "llm",
+          "guidance": "Follow each POST that creates an order, payment or transaction into its service. Compliant if the key is required and stored with the result, and a repeated key returns the stored result (or 409 for a different payload). Violation if the header is optional, ignored, or only logged."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-009",
+      "title": "APIs are secured with OAuth 2.0 and never embed credentials",
+      "status": "accepted",
+      "file": "adrs/ADR-009-api-security.md",
+      "rules": [
+        {
+          "id": "ADR-009-R1",
+          "statement": "Credentials, keys and tokens are never hardcoded; they come from the secrets manager or the environment.",
+          "severity": "block",
+          "scope": [
+            "src/**"
+          ],
+          "check": "pattern",
+          "forbid": "(?i)(password|passwd|secret|api[_-]?key|token)\\s*[=:]\\s*\"[^\"$\\{][^\"]*\"",
+          "message": "Possible hardcoded credential.",
+          "fix": "Read the value from AWS Secrets Manager or an environment variable."
+        },
+        {
+          "id": "ADR-009-R2",
+          "statement": "Every endpoint requires an authenticated OAuth 2.0 bearer token; permitAll is allowed only for health and API docs; write operations require a scope or role.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*.java"
+          ],
+          "check": "llm",
+          "guidance": "Read the SecurityFilterChain configuration and the controllers. Violation if permitAll covers anything other than actuator health/info or OpenAPI docs, if there is no resource-server (JWT) configuration, or if POST/PUT/PATCH/DELETE endpoints have no scope or role check (@PreAuthorize or requestMatchers)."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-010",
+      "title": "Services use a layered structure (api, service, repository)",
+      "status": "accepted",
+      "file": "adrs/ADR-010-layered-architecture.md",
+      "rules": [
+        {
+          "id": "ADR-010-R1",
+          "statement": "Controllers call services only; they never import repositories or JPA entities.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "pattern",
+          "forbid": "^\\s*import\\s+(?!org\\.springframework\\.http\\.)[\\w.]+(Repository|Entity)\\s*;|^\\s*import\\s+[\\w.]+\\.(repository|entity)\\.",
+          "message": "Controller depends on the persistence layer.",
+          "fix": "Move the call into a service and return a DTO."
+        },
+        {
+          "id": "ADR-010-R2",
+          "statement": "API request and response types are DTOs without persistence annotations.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/dto/**/*.java"
+          ],
+          "check": "pattern",
+          "forbid": "jakarta\\.persistence|@Entity\\b|@Table\\b",
+          "message": "Persistence annotation in an API type.",
+          "fix": "Keep the JPA entity in the repository package and map it to a DTO in the service."
+        },
+        {
+          "id": "ADR-010-R3",
+          "statement": "Controllers contain no business logic; they map HTTP to one service call and the result back to HTTP.",
+          "severity": "warn",
+          "scope": [
+            "src/main/java/**/*Controller.java"
+          ],
+          "check": "llm",
+          "guidance": "Compliant if each handler validates input through annotations, calls a service, and builds the response (status, Location header, body). Violation if a handler makes business decisions, for example duplicate checks, status transitions, calculations or multi-step orchestration."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-011",
+      "title": "Remote calls are bounded and fail fast",
+      "status": "accepted",
+      "file": "adrs/ADR-011-resilience.md",
+      "rules": [
+        {
+          "id": "ADR-011-R1",
+          "statement": "HTTP clients are never created with default (unbounded) settings.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*.java"
+          ],
+          "check": "pattern",
+          "forbid": "new\\s+RestTemplate\\(\\s*\\)|RestClient\\.create\\(|WebClient\\.create\\(|HttpClient\\.newHttpClient\\(",
+          "message": "HTTP client created without explicit timeouts.",
+          "fix": "Build the client in a configuration class with connect and read timeouts."
+        },
+        {
+          "id": "ADR-011-R2",
+          "statement": "Every call to another service has a connect timeout, a read timeout and a circuit breaker; retries are limited and used only for idempotent calls.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/client/**/*.java",
+            "src/main/java/**/*Client.java"
+          ],
+          "check": "llm",
+          "guidance": "For each outbound HTTP or messaging call, find its timeouts (client configuration or properties) and its circuit breaker (for example Resilience4j @CircuitBreaker). Violation if either is missing, if retries are unlimited, or if a non-idempotent call is retried without an idempotency key. If the settings live in a shared library you cannot see, answer unsure.\n"
+        },
+        {
+          "id": "ADR-011-R3",
+          "statement": "The database connection pool sets a connection timeout, so requests fail fast when the pool is exhausted.",
+          "severity": "warn",
+          "scope": [
+            "src/main/resources/application.yml",
+            "src/main/resources/application.yaml"
+          ],
+          "check": "pattern",
+          "require": "connection-timeout:\\s*\\S+",
+          "message": "No connection-timeout for the database pool.",
+          "fix": "Set spring.datasource.hikari.connection-timeout, for example 2000 (ms)."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-012",
+      "title": "Oracle schemas change only through Flyway migrations",
+      "status": "accepted",
+      "file": "adrs/ADR-012-oracle-flyway.md",
+      "rules": [
+        {
+          "id": "ADR-012-R1",
+          "statement": "A service with JPA entities has versioned Flyway migrations in the repo.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*Entity.java",
+            "src/main/java/**/*Repository.java"
+          ],
+          "check": "exists",
+          "paths": [
+            "src/main/resources/db/migration/V*__*.sql"
+          ],
+          "message": "No Flyway migration found for this service.",
+          "fix": "Add src/main/resources/db/migration/V1__<description>.sql."
+        },
+        {
+          "id": "ADR-012-R2",
+          "statement": "Hibernate never creates or alters the schema.",
+          "severity": "block",
+          "scope": [
+            "src/main/resources/application*.yml",
+            "src/main/resources/application*.yaml",
+            "src/main/resources/application*.properties"
+          ],
+          "check": "pattern",
+          "forbid": "(ddl-auto|hbm2ddl\\.auto)\\s*[:=]\\s*[\"']?(create|create-drop|update)\\b",
+          "message": "Hibernate is allowed to change the schema.",
+          "fix": "Set spring.jpa.hibernate.ddl-auto to validate and add a Flyway migration."
+        },
+        {
+          "id": "ADR-012-R3",
+          "statement": "Entities match the migrations, and every uniqueness rule in the code is also a database constraint.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*Entity.java",
+            "src/main/java/**/service/**/*.java",
+            "src/main/resources/db/migration/*.sql"
+          ],
+          "check": "llm",
+          "guidance": "Compare each entity's table, columns, lengths and nullability with the migrations. Then list the uniqueness checks in services (existsBy..., findBy... before save). Violation for a mapped column that no migration creates, or for a uniqueness check with no matching UNIQUE constraint, because two concurrent requests can both pass the check."
+        }
+      ]
+    },
+    {
+      "adr": "ADR-013",
+      "title": "Logs are structured and contain no personal data",
+      "status": "accepted",
+      "file": "adrs/ADR-013-logging-pii.md",
+      "rules": [
+        {
+          "id": "ADR-013-R1",
+          "statement": "Code logs through SLF4J, never System.out or System.err.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*.java"
+          ],
+          "check": "pattern",
+          "forbid": "System\\.(out|err)\\.",
+          "message": "Console output instead of a logger.",
+          "fix": "Use an SLF4J logger."
+        },
+        {
+          "id": "ADR-013-R2",
+          "statement": "Personal data (name, email, phone, address, date of birth) and credentials are never written to logs.",
+          "severity": "block",
+          "scope": [
+            "src/main/java/**/*.java"
+          ],
+          "check": "llm",
+          "guidance": "Check every log statement, including exceptions and whole objects passed as arguments. Violation if it logs personal data directly, or logs a request, DTO, entity or record whose toString() includes personal data. Logging generated ids, status codes and counts is compliant."
+        }
+      ]
+    }
+  ]
+}

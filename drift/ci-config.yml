@@ -1,0 +1,12 @@
+# Settings for the pull request gate. They live here, not in the engineering repo, so a PR can't relax them.
+governance:
+  path: null                         # set by the workflow through ADR_DRIFT_GOVERNANCE_PATH
+scope:
+  mode: diff
+  base: main
+  include: ["src/**"]
+  exclude: ["src/test/**", "**/target/**", ".adr-drift/**"]
+thresholds:
+  max_drift_percent: 25
+  fail_on_block: true
+output_dir: .adr-drift

@@ -1,0 +1,26 @@
+# Push a tag such as v1.4.0 to publish the preset and the extension.
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet "pyyaml==6.0.3" "pytest==9.0.2"
+      - name: Tag matches VERSION
+        run: test "v$(cat VERSION)" = "$GITHUB_REF_NAME"
+      - run: python tools/generate_constitution.py --check && python -m pytest -q
+      - name: Package
+        run: |
+          (cd spec-kit/preset && zip -qr ../../constitution-preset.zip .)
+          (cd spec-kit/extension && zip -qr ../../drift-extension.zip . -x '*__pycache__*')
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" constitution-preset.zip drift-extension.zip --verify-tag --generate-notes

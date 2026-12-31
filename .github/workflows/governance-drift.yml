@@ -1,0 +1,128 @@
+# The pull request gate. Two ways to run it:
+#   - Pilot: an engineering repo calls it as a reusable workflow (see customer-service).
+#   - Rollout: an organization ruleset requires it on every repo.
+name: Governance drift
+
+on:
+  pull_request:
+  merge_group:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: governance-drift-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drift:
+    name: ADR drift gate
+    # Pull requests in this repo change the rules themselves; ci.yml checks those.
+    if: ${{ !endsWith(github.repository, '/architecture-governance') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      copilot-requests: write        # Copilot CLI with GITHUB_TOKEN
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v6
+        with:
+          path: app
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get a token for the governance repo
+        id: gov-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.GOVERNANCE_APP_ID }}
+          private-key: ${{ secrets.GOVERNANCE_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: architecture-governance
+
+      - name: Require a pinned governance version
+        env:
+          REF: ${{ vars.GOVERNANCE_REF }}
+        run: |
+          [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Set the GOVERNANCE_REF variable to a tag such as v1.4.0"; exit 1; }
+
+      - name: Check out the governance repo
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/architecture-governance
+          ref: refs/tags/${{ vars.GOVERNANCE_REF }}
+          path: governance
+          token: ${{ steps.gov-token.outputs.token }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Install tools
+        run: |
+          pip install --quiet "pyyaml==6.0.3"
+          npm install --global --silent "@github/copilot@1.0.129"
+
+      - name: Run rule checks
+        working-directory: app
+        env:
+          ADR_DRIFT_GOVERNANCE_PATH: ${{ github.workspace }}/governance
+          ADR_DRIFT_REPO_NAME: ${{ github.event.repository.name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          rm -rf .adr-drift
+          python "$ADR_DRIFT_GOVERNANCE_PATH/spec-kit/extension/scripts/adr_drift.py" prepare \
+            --config "$ADR_DRIFT_GOVERNANCE_PATH/drift/ci-config.yml" --base "$BASE_SHA"
+
+      - name: Run the drift agents
+        working-directory: app
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRIFT_MODEL: ${{ vars.DRIFT_MODEL }}
+        run: python ../governance/drift/agent_review.py
+
+      - name: Decide
+        working-directory: app
+        run: |
+          python ../governance/spec-kit/extension/scripts/adr_drift.py report --strict \
+            --config "$GITHUB_WORKSPACE/governance/drift/ci-config.yml"
+
+      - name: Publish the report
+        if: ${{ !cancelled() && hashFiles('app/.adr-drift/adr-drift-report.md') != '' }}
+        run: cat app/.adr-drift/adr-drift-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: adr-drift-report
+          path: app/.adr-drift/adr-drift-report.*
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  comment:
+    name: Comment on the pull request
+    needs: drift
+    if: ${{ !cancelled() && needs.drift.result != 'skipped' && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v6
+        continue-on-error: true
+        with:
+          name: adr-drift-report
+      - name: Post or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          file=$(find . -name adr-drift-report.md | head -1)
+          [ -n "$file" ] || { echo "No report to post"; exit 0; }
+          head -c 60000 "$file" > comment.md
+          gh pr comment "$PR" --body-file comment.md --edit-last --create-if-none

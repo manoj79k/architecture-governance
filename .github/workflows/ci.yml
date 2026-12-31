@@ -1,0 +1,20 @@
+name: Governance CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet "pyyaml==6.0.3" "pytest==9.0.2"
+      - name: ADR rules are valid and generated files are current
+        run: python tools/generate_constitution.py --check
+      - name: Drift gate tests
+        run: python -m pytest -q

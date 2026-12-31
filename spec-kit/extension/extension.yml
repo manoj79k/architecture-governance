@@ -1,0 +1,29 @@
+schema_version: "1.0"
+
+extension:
+  id: "drift"
+  name: "ADR Drift Check"
+  version: "1.4.0"
+  description: "Checks generated code against the enterprise ADRs after /speckit-implement"
+  author: "Enterprise Architecture"
+  repository: "https://github.com/YOUR-ORG/architecture-governance"
+  license: "Proprietary"
+
+requires:
+  speckit_version: ">=1.5.0"
+
+provides:
+  commands:
+    - name: "speckit.drift.check"
+      file: "commands/check.md"
+      description: "Check this repo's code against the ADRs and write a drift report"
+
+hooks:
+  after_implement:
+    command: "speckit.drift.check"
+    optional: false
+    description: "Check the generated code against the ADRs"
+
+tags:
+  - "governance"
+  - "drift"

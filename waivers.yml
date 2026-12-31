@@ -1,0 +1,10 @@
+# Time-limited exceptions to ADR rules. Every waiver is approved through a pull request in this repo.
+# Expired waivers stop working automatically.
+#
+# - rule: ADR-007-R1
+#   repo: customer-service          # GitHub repo name, or "*" for all
+#   paths: ["src/main/java/**/LegacyController.java"]   # optional, default: the whole repo
+#   owner: jane.doe
+#   reason: Legacy endpoint is retired in Q2.
+#   expires: 2027-03-31
+waivers: []
