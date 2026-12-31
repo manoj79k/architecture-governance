@@ -6,7 +6,7 @@ extension:
   version: "1.4.0"
   description: "Checks generated code against the enterprise ADRs after /speckit-implement"
   author: "Enterprise Architecture"
-  repository: "https://github.com/YOUR-ORG/architecture-governance"
+  repository: "https://github.com/manoj79k/architecture-governance"
   license: "Proprietary"
 
 requires:
