@@ -21,7 +21,7 @@ drift/                         Judge and Critic agents, CI settings and runner
 
 1. Edit or add an ADR in `adrs/`. The rule format is in `spec-kit/extension/references/rule-schema.md`.
 2. Bump `VERSION`. Then run `python3 tools/generate_constitution.py` and `python3 -m pytest`.
-3. Open a pull request. After approval and merge, tag it: `git tag v1.5.0 && git push origin v1.5.0`.
+3. Open a pull request. After approval and merge, tag it: `git tag v1.6.0 && git push origin v1.6.0`.
 4. Set the `GOVERNANCE_REF` organization variable to the new tag. Engineering repos update their preset.
 
 Only ADRs with `status: accepted` are enforced.
@@ -31,7 +31,10 @@ Only ADRs with `status: accepted` are enforced.
 | Check | Done by | Can block |
 | --- | --- | --- |
 | `pattern`, `exists`, `command` | Script | Yes, if severity is `block` |
-| `llm` | Copilot Judge, then Copilot Critic | Yes, if severity is `block`, the quoted code is really in the file, and the Critic confirms it |
+| `llm` | Claude Judge, then Claude Critic | Yes, if severity is `block`, the quoted code is really in the file, and the Critic confirms it |
+
+The agents run on Claude Code. Each repo the gate checks needs one secret: `ANTHROPIC_API_KEY` or
+`CLAUDE_CODE_OAUTH_TOKEN`. The optional `DRIFT_MODEL` variable picks the Claude model.
 
 The gate fails closed: if a blocking rule could not be evaluated, the result is FAIL. A finding the Critic is
 unsure about does not block. It is listed as "needs human review".

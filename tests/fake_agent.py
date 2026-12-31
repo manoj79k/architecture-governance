@@ -1,4 +1,4 @@
-"""Stands in for Copilot CLI. FAKE_MODE picks the behaviour."""
+"""Stands in for Claude Code. FAKE_MODE picks the behaviour."""
 import json
 import os
 import pathlib

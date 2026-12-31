@@ -3,7 +3,7 @@ schema_version: "1.0"
 extension:
   id: "drift"
   name: "ADR Drift Check"
-  version: "1.4.0"
+  version: "1.5.0"
   description: "Checks generated code against the enterprise ADRs after /speckit-implement"
   author: "Enterprise Architecture"
   repository: "https://github.com/manoj79k/architecture-governance"
